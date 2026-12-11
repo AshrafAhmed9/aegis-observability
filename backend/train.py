@@ -1,11 +1,4 @@
-"""
-Trains the failure-prediction model.
-
-There is no dataset to download. simulator.py makes outages where the answer
-is known, and the model learns from those.
-
-Run with: python train.py
-"""
+"""Trains the failure model on simulator.py episodes. Run: python train.py"""
 
 from pathlib import Path
 
@@ -19,12 +12,11 @@ ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 MODEL_PATH = ARTIFACTS_DIR / "model.joblib"
 
 EPISODES_PER_FAULT = 26
-TRAIN_EPISODES_PER_FAULT = 20   # the other 6 per fault are held back to test on
+TRAIN_EPISODES_PER_FAULT = 20   # other 6 are held out
 
 
 def split_episodes():
-    """Splits into training and held-out episodes. The split is by whole
-    episode, so the held-out ones are completely new to the model."""
+    """Splits by whole episode so held-out ones are unseen."""
     all_episodes = simulator.generate_episodes(episodes_per_fault=EPISODES_PER_FAULT)
     train_episodes, val_episodes = [], []
     counts_seen = {}
@@ -39,7 +31,6 @@ def split_episodes():
 
 
 def rows_for_episodes(episodes):
-    """All the training examples from a list of episodes."""
     rows = []
     for episode in episodes:
         rows.extend(ml.build_training_rows(episode))
@@ -47,7 +38,6 @@ def rows_for_episodes(episodes):
 
 
 def train_model(train_rows):
-    """Fits the gradient-boosting model on (numbers, label) examples."""
     X = [features for features, _ in train_rows]
     y = [label for _, label in train_rows]
     model = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.1, max_iter=100, random_state=42)
@@ -56,10 +46,8 @@ def train_model(train_rows):
 
 
 def measure_lead_times(model, val_episodes):
-    """How early does the model warn? For each held-out episode, replay the
-    events in order and note when the model flags the failing service as high
-    risk. Lead time = actual failure time minus that moment. Episodes the
-    model never flags are left out."""
+    """Replays held-out episodes. Lead time = failure time minus the WARNING the
+    model flags as high risk. Episodes never flagged are omitted."""
     leads = []
     for episode in val_episodes:
         events = sorted(episode["events"], key=lambda e: e["timestamp"])
@@ -82,7 +70,6 @@ def measure_lead_times(model, val_episodes):
 
 
 def median(values):
-    """Middle value of a list, or None if it is empty."""
     if not values:
         return None
     ordered = sorted(values)
@@ -93,7 +80,7 @@ def median(values):
 
 
 def describe_lead_time(leads, total_episodes):
-    """One line summarizing the early-warning result (also used by run_eval.py)."""
+    """One-line lead time summary (also used by run_eval.py)."""
     if not leads:
         return f"Median early-warning lead time: n/a (0/{total_episodes} caught)"
     return f"Median early-warning lead time: {median(leads):.1f}s ({len(leads)}/{total_episodes} caught)"

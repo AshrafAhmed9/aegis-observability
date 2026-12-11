@@ -1,12 +1,6 @@
 """
-The web API. It connects all the other pieces:
-
-- POST /simulate/{fault_name} makes a fake outage and puts its events on
-  Kafka, as real services would.
-- A background task reads those events back from Kafka and feeds them to the
-  correlator. When a trace closes, it runs root-cause analysis and the ML
-  risk scoring.
-- GET /incidents, /predictions and /metrics let you look at results.
+FastAPI app. /simulate publishes a fake outage to Kafka; a background consumer
+feeds the correlator, and closed traces get RCA plus shadow ML scoring.
 """
 
 import asyncio
@@ -32,21 +26,18 @@ app = FastAPI(title="Aegis")
 
 correlator = Correlator()
 detector = ml.FailureDetector.load(ARTIFACTS_DIR / "model.joblib")
-# Results are kept in memory only (lost on restart), newest first.
+# In memory only, newest first.
 incidents = []     # root-cause results
 predictions = []   # ML risk scores
-MAX_KEPT = 100     # each list keeps only this many
+MAX_KEPT = 100
 
-# Every simulated episode starts its clock near 0. But this server runs one
-# Correlator for its whole life, and its watermark only moves forward. A
-# second episode with small timestamps would look "long past" and be closed
-# after a single event. So each new episode is shifted to start after the
-# previous one ended.
+# Episodes start near t=0 but the Correlator watermark only moves forward, so
+# a later episode would be closed after one event. Shift each one to start
+# after the previous ended.
 _next_episode_start = 0.0
 
 
 def handle_event(event):
-    """Called for every event that arrives from Kafka."""
     EVENTS_INGESTED.inc()
     correlator.add_event(event)
     for sealed_trace in correlator.close_finished_traces():
@@ -54,7 +45,6 @@ def handle_event(event):
 
 
 def process_trace(events):
-    """Analyzes one finished trace and stores the result."""
     rca_result = rca.analyze(events)
     if not rca_result["ranked_root_causes"]:
         return  # nothing failed in this trace
@@ -68,12 +58,10 @@ def process_trace(events):
 
 
 def _score_shadow_predictions(events):
-    # Shadow mode: record what the ML model thinks, but don't act on it. The
-    # root cause always comes from rca.py.
+    # shadow mode, rca.py still owns the root cause
     seen = []
     for event in events:
-        # Skip services the model wasn't trained on ("api"). A score for them
-        # would be meaningless.
+        # model never saw "api"
         if event["service"] not in ml.TRAINED_SERVICES:
             seen.append(event)
             continue
@@ -91,8 +79,7 @@ def _score_shadow_predictions(events):
 
 
 async def close_idle_traces_forever():
-    # Every 2 seconds, close traces that have gone quiet. Without this, a
-    # single outage with nothing after it would never close (see correlator.py).
+    # watermark stalls without new events, see correlator.py
     while True:
         await asyncio.sleep(2)
         for sealed_trace in correlator.close_wall_idle_traces():
@@ -115,9 +102,7 @@ async def simulate(fault_name: str):
     global _next_episode_start
     if fault_name not in simulator.FAULT_TYPES:
         return {"error": f"unknown fault_name, choose one of {list(simulator.FAULT_TYPES)}"}
-    # A new random seed each time gives a new trace_id. Reusing a trace_id
-    # would make the correlator drop every event as too late, because it
-    # already closed that trace.
+    # new seed each call, a reused trace_id gets dropped as late
     seed = random.randint(0, 1_000_000)
     events, root_cause_service, _, _ = simulator.generate_episode(seed=seed, fault_name=fault_name)
 

@@ -1,9 +1,4 @@
-"""
-Small wrapper around Kafka. Events go in and come out as plain JSON, so the
-rest of the code never has to know Kafka is involved. Kafka works like a
-conveyor belt: one side puts events on, the other takes them off, and
-neither waits for the other.
-"""
+"""Thin Kafka wrapper. Events are plain JSON in and out."""
 
 import json
 import logging
@@ -18,7 +13,6 @@ BROKER = os.environ.get("KAFKA_BROKER", "localhost:9092")
 
 
 async def send_events(events, topic=TOPIC, broker=BROKER):
-    """Puts a list of events on the Kafka topic, one message each."""
     producer = AIOKafkaProducer(bootstrap_servers=broker, value_serializer=lambda v: json.dumps(v).encode("utf-8"))
     await producer.start()
     try:
@@ -29,7 +23,6 @@ async def send_events(events, topic=TOPIC, broker=BROKER):
 
 
 async def consume_forever(on_event, topic=TOPIC, broker=BROKER, group_id="aegis-correlators"):
-    """Listens for events forever and calls on_event(event) for each one."""
     consumer = AIOKafkaConsumer(
         topic,
         bootstrap_servers=broker,
@@ -43,7 +36,7 @@ async def consume_forever(on_event, topic=TOPIC, broker=BROKER, group_id="aegis-
             try:
                 on_event(message.value)
             except Exception:
-                # One bad message must not stop the whole listener. Log it, move on.
+                # one bad message shouldn't stop the consumer
                 logger.exception("Failed to process a message; skipping it")
     finally:
         await consumer.stop()

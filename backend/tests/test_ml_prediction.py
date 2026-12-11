@@ -69,8 +69,7 @@ def test_failure_detector_load_returns_none_when_files_missing(tmp_path):
 
 
 def _train_tiny_detector():
-    # Uses the same train/val split and full training set as train.py, so
-    # the model has enough data to separate the two classes confidently.
+    # same split and full training set as train.py, so the classes separate cleanly
     train_episodes, val_episodes = split_episodes()
     rows = rows_for_episodes(train_episodes)
     model = train_model(rows)
@@ -85,15 +84,14 @@ def test_predict_risk_returns_a_probability():
 
 def test_trained_model_flags_a_clear_warning_as_high_risk():
     detector, _ = _train_tiny_detector()
-    # The gap since this service's last event is what marks a WARNING moment
-    # -- warning_count itself is always 0 here, since a row is built from
-    # events *before* the one being classified (see extract_features).
+    # The gap since the last event marks the WARNING moment. warning_count is
+    # always 0 here: rows only see events before the one classified.
     assert detector.predict_risk([0, 0, 20.0, 0]) >= ml.RISK_THRESHOLD
 
 
 def test_trained_model_does_not_flag_healthy_baseline_traffic():
     detector, _ = _train_tiny_detector()
-    # A short, regular gap between events -- typical of routine baseline traffic.
+    # 5s gap, like routine baseline traffic
     assert detector.predict_risk([0, 0, 5.0, 0]) < ml.RISK_THRESHOLD
 
 

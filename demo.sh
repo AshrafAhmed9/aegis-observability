@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# One-command demo. Starts Kafka, Prometheus, Grafana and the Aegis API,
-# simulates an outage, shows what Aegis concluded, and opens the dashboards.
-# Ctrl+C stops everything.
+# Demo: starts Kafka, Prometheus, Grafana and the API, injects three outages,
+# prints the verdicts. Ctrl+C stops everything.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -19,7 +18,7 @@ cleanup() {
         docker-compose down >/dev/null 2>&1 || true
     fi
 }
-# Ctrl+C just exits; the EXIT trap then cleans up once.
+# INT/TERM just exit, EXIT trap does the cleanup
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -29,7 +28,7 @@ echo "Finds the service that really caused an outage, not just the loudest one."
 echo ""
 
 echo "[1/4] Starting Kafka (event stream), Prometheus and Grafana (dashboards)..."
-# Reuse Kafka only if it is really accepting connections on its port.
+# reuse Kafka only if the port actually answers
 if (echo > /dev/tcp/127.0.0.1/9092) 2>/dev/null; then
     echo "      Already running, reusing them."
 else
@@ -44,7 +43,7 @@ echo "[2/4] Starting the Aegis API..."
 (
     cd backend
     source .venv/bin/activate
-    # exec makes uvicorn itself the background process, so Ctrl+C can stop it.
+    # exec, otherwise kill hits the subshell and uvicorn survives
     exec uvicorn main:app --port 8010 > /tmp/aegis-backend.log 2>&1
 ) &
 PIDS+=($!)
@@ -62,9 +61,8 @@ echo "      too, with more errors than the service that actually broke. That is 
 echo "      situation that fools a person on call."
 echo ""
 echo "      Outage 1: the cache runs out of connections (redis_leak)"
-# The API can report healthy a moment before its Kafka consumer has joined,
-# and the consumer ignores events sent before it joins. So if no incident
-# shows up, inject again (up to 6 tries, about 30s each).
+# /health can pass before the consumer has joined, and events sent earlier
+# are ignored (auto_offset_reset=latest). Retry up to 6 times, ~30s each.
 for _ in 1 2 3 4 5 6; do
     curl -s -X POST "$API/simulate/redis_leak" >/dev/null
     for _ in $(seq 1 15); do
@@ -94,7 +92,6 @@ fi
 
 echo "[4/4] Results. Aegis is never told which service we broke."
 echo ""
-# Turns the JSON answers into a short readable summary for each outage.
 INCIDENTS="$(curl -s "$API/incidents")" PREDICTIONS="$(curl -s "$API/predictions")" python3 - <<'PY'
 import json
 import os
@@ -102,14 +99,14 @@ import os
 incidents = json.loads(os.environ["INCIDENTS"])
 predictions = json.loads(os.environ["PREDICTIONS"])
 
-# What we injected, in order: (story, the service we broke).
+# Injected outages in order: (description, broken service).
 OUTAGES = [
     ("The cache runs out of connections", "cache"),
     ("The queue's background workers crash", "queue"),
     ("The database deadlocks", "database"),
 ]
 
-# Each outage breaks a different service, so the root cause identifies it.
+# one broken service per outage, so top root cause identifies it
 incident_for = {item["ranked_root_causes"][0]: item for item in incidents}
 
 correct = 0
@@ -125,7 +122,6 @@ for number, (story, broken) in enumerate(OUTAGES, start=1):
 
     print("    Service    Worst log level   Verdict")
     print("    ---------  ----------------  -----------------------------------------")
-    # Root cause first, then victims, then healthy services.
     for service in ranked + [name for name in nodes if name not in ranked]:
         level = nodes[service]["max_severity"]
         if service == ranked[0]:

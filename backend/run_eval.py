@@ -1,14 +1,6 @@
 """
-Grades the project. Two checks:
-1. Root cause: makes 78 outages where we know which service broke, runs each
-   through the real Correlator and rca code, and counts how often the
-   engine names the right service.
-2. Early warning: how many seconds before failure the ML model raises its
-   first alarm, on episodes it was not trained on.
-
-Results are recomputed from scratch on every run; nothing is hardcoded.
-
-Run with: python run_eval.py
+RCA accuracy over the 78 simulated episodes plus ML lead time on the held-out
+ones. Run: python run_eval.py
 """
 
 from pathlib import Path
@@ -21,18 +13,15 @@ from train import MODEL_PATH, describe_lead_time, measure_lead_times, split_epis
 
 
 def run_episode_through_pipeline(events):
-    """Runs one episode through the same Correlator and rca code the API uses.
-    Returns the RCA result."""
     correlator = Correlator()
     for event in events:
         correlator.add_event(event)
     sealed_traces = correlator.flush_all()
-    trace_events = sealed_traces[0]  # an episode is one trace, so there is exactly one
+    trace_events = sealed_traces[0]  # one trace per episode
     return rca.analyze(trace_events)
 
 
 def evaluate_correctness():
-    """Runs all 78 episodes and records the expected vs predicted root cause for each."""
     episodes = simulator.generate_episodes()
     results = []
     for episode in episodes:
@@ -50,7 +39,7 @@ def evaluate_correctness():
 
 
 def write_scorecard(results, path):
-    """Writes scorecard.md: the score, plus any misses with their seed so they can be reproduced."""
+    """Misses are listed with their seed so they can be replayed."""
     correct_count = sum(1 for r in results if r["correct"])
     total = len(results)
     lines = [
@@ -69,9 +58,7 @@ def write_scorecard(results, path):
 
 
 def evaluate_lead_time():
-    """Measures the model's early-warning lead times on the held-out
-    episodes. Returns (lead_times, episode_count), or None if train.py
-    hasn't been run yet."""
+    """(lead_times, episode_count), or None if train.py hasn't run."""
     detector = ml.FailureDetector.load(MODEL_PATH)
     if detector is None:
         return None
