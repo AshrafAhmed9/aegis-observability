@@ -7,7 +7,6 @@ is known, and the model learns from those.
 Run with: python train.py
 """
 
-import json
 from pathlib import Path
 
 import joblib
@@ -18,7 +17,6 @@ import simulator
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 MODEL_PATH = ARTIFACTS_DIR / "model.joblib"
-DISTRIBUTION_PATH = ARTIFACTS_DIR / "feature_distribution.json"
 
 EPISODES_PER_FAULT = 26
 TRAIN_EPISODES_PER_FAULT = 20   # the other 6 per fault are held back to test on
@@ -114,10 +112,7 @@ def main():
 
     ARTIFACTS_DIR.mkdir(exist_ok=True)
     joblib.dump(model, MODEL_PATH)
-    distribution = ml.compute_feature_distribution([features for features, _ in train_rows])
-    DISTRIBUTION_PATH.write_text(json.dumps(distribution, indent=2))
     print(f"Saved model to {MODEL_PATH}")
-    print(f"Saved feature distribution to {DISTRIBUTION_PATH}")
 
 
 if __name__ == "__main__":

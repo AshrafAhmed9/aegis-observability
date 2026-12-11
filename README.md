@@ -8,7 +8,7 @@
 [![Kafka](https://img.shields.io/badge/Kafka-KRaft-231f20?style=flat&logo=apachekafka&logoColor=white)](https://kafka.apache.org)
 [![Prometheus](https://img.shields.io/badge/Prometheus-Instrumented-e6522c?style=flat&logo=prometheus&logoColor=white)](https://prometheus.io)
 [![Grafana](https://img.shields.io/badge/Grafana-Dashboard-f46800?style=flat&logo=grafana&logoColor=white)](https://grafana.com)
-[![Tests](https://img.shields.io/badge/Tests-65%20passing-brightgreen?style=flat)]()
+[![Tests](https://img.shields.io/badge/Tests-54%20passing-brightgreen?style=flat)]()
 [![CI](https://github.com/AshrafAhmed9/aegis-observability/actions/workflows/ci.yml/badge.svg)](https://github.com/AshrafAhmed9/aegis-observability/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -76,7 +76,7 @@ flowchart TD
     KAFKA{{"Kafka · topic: telemetry.raw"}}
     STR["② STREAM &nbsp;·&nbsp; the only stateful layer<br/><b>correlator.py</b><br/><i>buffers per trace, closes on event-time watermarks</i>"]
     DEC["③ DECISION &nbsp;·&nbsp; system of record<br/><b>rca.py</b><br/><i>dependency graph + Kahn's sort → root cause</i>"]
-    ADV["④ ADVISORY &nbsp;·&nbsp; no authority over the diagnosis<br/><b>ml.py</b> risk scoring &amp; drift"]
+    ADV["④ ADVISORY &nbsp;·&nbsp; no authority over the diagnosis<br/><b>ml.py</b> risk scoring"]
     SRV["⑤ SERVING<br/><b>main.py</b> · FastAPI + Prometheus metrics"]
 
     ING --> KAFKA --> STR
@@ -117,9 +117,7 @@ is the weaker path and is labelled as such.
 
 **Advisory.** `ml.py` reduces each event to four features. The dominant one is how long a
 service has been silent: a healthy one checks in every five seconds, a struggling one goes quiet.
-Features come only from prior events, so no future information leaks into training. A PSI drift
-monitor over a rolling window reports whether live traffic still resembles what the model learned
-from.
+Features come only from prior events, so no future information leaks into training.
 
 **Serving.** `main.py` exposes the API and runs two background tasks: the Kafka consumer, and a
 loop that closes traces gone quiet in real time. `/incidents` returns the root-cause results,
@@ -136,7 +134,7 @@ Every number below is recomputed from scratch on each run, and re-verified by CI
 | Root-cause accuracy | **78 / 78** | 26 episodes × 3 fault types, run blind through the real pipeline |
 | Median early warning | **193.4s** | First high-risk prediction → actual failure, across 18 held-out episodes |
 | Prediction recall | **18 / 18** | Held-out episodes where the model raised an alarm before failure |
-| Test suite | **65 passing** | Correlation, RCA, prediction, drift, simulation |
+| Test suite | **54 passing** | Correlation, RCA, prediction, simulation |
 
 ```bash
 cd backend
@@ -207,17 +205,17 @@ backend/
   simulator.py       synthetic fault episodes (demo traffic + eval data)
   correlator.py      event-time watermark buffering
   rca.py             dependency graph + Kahn's topological sort
-  ml.py              feature extraction, GBM shadow detector, PSI drift
+  ml.py              feature extraction, GBM shadow detector
   kafka_io.py        Kafka producer/consumer
   main.py            FastAPI app, background tasks, Prometheus metrics
   train.py           trains the model on simulator-generated data
   run_eval.py        78-episode correctness + lead-time evaluation
-  tests/             65 tests
+  tests/             54 tests
   observability/     Prometheus + Grafana provisioning
 ```
 
 ```bash
-cd backend && pytest      # 65 tests, runs in about a second
+cd backend && pytest      # 54 tests
 ```
 
 Tests are fast because event timestamps are plain numbers rather than wall-clock time. A test

@@ -63,15 +63,8 @@ def test_build_training_rows_has_negative_rows_from_other_services():
     assert len(negative_rows) > 0
 
 
-def test_compute_feature_distribution_has_percentiles_per_feature():
-    rows = [[1, 0, 5.0, 0], [2, 0, 6.0, 1], [3, 1, 7.0, 1]]
-    distribution = ml.compute_feature_distribution(rows)
-    for name in ml.FEATURE_NAMES:
-        assert set(distribution[name].keys()) == {"p10", "p50", "p90"}
-
-
 def test_failure_detector_load_returns_none_when_files_missing(tmp_path):
-    detector = ml.FailureDetector.load(tmp_path / "missing_model.joblib", tmp_path / "missing_dist.json")
+    detector = ml.FailureDetector.load(tmp_path / "missing_model.joblib")
     assert detector is None
 
 
@@ -81,8 +74,7 @@ def _train_tiny_detector():
     train_episodes, val_episodes = split_episodes()
     rows = rows_for_episodes(train_episodes)
     model = train_model(rows)
-    distribution = ml.compute_feature_distribution([f for f, _ in rows])
-    return ml.FailureDetector(model, distribution), val_episodes
+    return ml.FailureDetector(model), val_episodes
 
 
 def test_predict_risk_returns_a_probability():

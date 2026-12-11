@@ -6,7 +6,7 @@ The web API. It connects all the other pieces:
 - A background task reads those events back from Kafka and feeds them to the
   correlator. When a trace closes, it runs root-cause analysis and the ML
   risk scoring.
-- GET /incidents, /predictions, /ml/info and /metrics let you look at results.
+- GET /incidents, /predictions and /metrics let you look at results.
 """
 
 import asyncio
@@ -31,7 +31,7 @@ INCIDENTS_PROCESSED = Counter("aegis_incidents_processed_total", "Incidents full
 app = FastAPI(title="Aegis")
 
 correlator = Correlator()
-detector = ml.FailureDetector.load(ARTIFACTS_DIR / "model.joblib", ARTIFACTS_DIR / "feature_distribution.json")
+detector = ml.FailureDetector.load(ARTIFACTS_DIR / "model.joblib")
 # Results are kept in memory only (lost on restart), newest first.
 incidents = []     # root-cause results
 predictions = []   # ML risk scores
@@ -73,7 +73,7 @@ def _score_shadow_predictions(events):
     seen = []
     for event in events:
         # Skip services the model wasn't trained on ("api"). A score for them
-        # would be meaningless, and would also confuse the drift monitor.
+        # would be meaningless.
         if event["service"] not in ml.TRAINED_SERVICES:
             seen.append(event)
             continue
@@ -137,13 +137,6 @@ def list_incidents():
 @app.get("/predictions")
 def list_predictions():
     return predictions
-
-
-@app.get("/ml/info")
-def ml_info():
-    if detector is None:
-        return {"available": False}
-    return {"available": True, "risk_threshold": ml.RISK_THRESHOLD, "drift": detector.drift_monitor.status()}
 
 
 @app.get("/metrics")

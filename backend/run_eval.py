@@ -17,7 +17,7 @@ import ml
 import rca
 import simulator
 from correlator import Correlator
-from train import DISTRIBUTION_PATH, MODEL_PATH, describe_lead_time, measure_lead_times, split_episodes
+from train import MODEL_PATH, describe_lead_time, measure_lead_times, split_episodes
 
 
 def run_episode_through_pipeline(events):
@@ -72,7 +72,7 @@ def evaluate_lead_time():
     """Measures the model's early-warning lead times on the held-out
     episodes. Returns (lead_times, episode_count), or None if train.py
     hasn't been run yet."""
-    detector = ml.FailureDetector.load(MODEL_PATH, DISTRIBUTION_PATH)
+    detector = ml.FailureDetector.load(MODEL_PATH)
     if detector is None:
         return None
 
