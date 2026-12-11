@@ -9,9 +9,6 @@ venv/
 # Trained model files (recreate with: python train.py)
 backend/artifacts/
 
-# Private interview notes
-INTERVIEW_PREP.md
-
 # OS
 .DS_Store
 
