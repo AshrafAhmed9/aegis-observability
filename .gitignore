@@ -14,3 +14,6 @@ INTERVIEW_PREP.md
 
 # OS
 .DS_Store
+
+# Local code graph
+graphify-out/
